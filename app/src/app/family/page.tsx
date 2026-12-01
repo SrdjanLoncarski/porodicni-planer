@@ -24,6 +24,7 @@ export default function FamilyPage() {
 
       if (authError) throw authError;
       if (!user) throw new Error("Prvo se prijavite.");
+      console.log("Prijavljeni korisnik:", user.id, user.email);
 
       const { data, error } = await supabase.rpc(
         "create_family",
