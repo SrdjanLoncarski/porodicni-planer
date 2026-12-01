@@ -204,12 +204,10 @@ useEffect(() => {
         error: authError,
       } = await supabase.auth.getUser();
 
-      if (authError) throw authError;
-
-      if (!user) {
-        router.replace("/login");
-        return;
-      }
+      if (authError || !user) {
+  router.replace("/login");
+  return;
+}
       
       setIsAuthenticated(true);
       
