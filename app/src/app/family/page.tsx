@@ -68,11 +68,28 @@ export default function FamilyPage() {
       setMessage("Uspešno ste se pridružili porodici!");
       router.replace("/");
     } catch (error: unknown) {
-      console.error("Greška pri pridruživanju porodici:", error);
-      setMessage(
-        error instanceof Error ? error.message : String(error)
-      );
-    } finally {
+  console.error("Greška pri pridruživanju porodici:", error);
+
+  if (typeof error === "object" && error !== null) {
+    const details = error as {
+      message?: string;
+      details?: string;
+      hint?: string;
+      code?: string;
+    };
+
+    setMessage(
+      [
+        details.message,
+        details.details,
+        details.hint,
+        details.code ? `Kod: ${details.code}` : "",
+      ].filter(Boolean).join(" | ") || JSON.stringify(error)
+    );
+  } else {
+    setMessage(String(error));
+  }
+} finally {
       setLoading(false);
     }
   }
