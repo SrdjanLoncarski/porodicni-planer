@@ -68,6 +68,7 @@ const [userId, setUserId] = useState("");
 const [userName, setUserName] = useState("Član porodice");
 
 const [loadingFamily, setLoadingFamily] = useState(true);
+const [isAuthenticated, setIsAuthenticated] = useState(false);
 const [familyError, setFamilyError] = useState("");
 
   const [active, setActive] = useState("Pregled");
@@ -210,6 +211,7 @@ useEffect(() => {
         return;
       }
       
+      setIsAuthenticated(true);
       
       const { data: profile, error: profileError } = await supabase
   .from("profiles")
@@ -929,6 +931,9 @@ async function updateProductDetails(
   );
 }
 
+if (!isAuthenticated) {
+  return null;
+}
   return (
     <main className="app-shell">
       <aside className={`sidebar ${mobileMenu ? "sidebar-open" : ""}`}>
