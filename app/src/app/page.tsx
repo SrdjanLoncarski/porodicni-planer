@@ -65,6 +65,7 @@ export default function Home() {
 const [familyName, setFamilyName] = useState("");
 const [familyId, setFamilyId] = useState("");
 const [userId, setUserId] = useState("");
+const [userName, setUserName] = useState("Član porodice");
 
 const [loadingFamily, setLoadingFamily] = useState(true);
 const [familyError, setFamilyError] = useState("");
@@ -208,6 +209,19 @@ useEffect(() => {
         router.replace("/login");
         return;
       }
+      
+      
+      const { data: profile, error: profileError } = await supabase
+  .from("profiles")
+  .select("full_name")
+  .eq("id", user.id)
+  .maybeSingle();
+
+if (profileError) throw profileError;
+
+if (profile?.full_name) {
+  setUserName(profile.full_name);
+}
  stage = "Učitavanje članstva";
       const { data: membership, error: memberError } =
         await supabase
@@ -300,7 +314,7 @@ useEffect(() => {
         id: task.id,
         title: task.title,
         done: task.is_done ?? false,
-        person: task.assigned_to === userId ? "Ana" : "Član porodice",
+        person: task.assigned_to === userId ? userName : "Član porodice",
       }))
     );
   }
@@ -631,7 +645,7 @@ if (error) {
       id: data.id,
       title: data.title,
       done: data.is_done ?? false,
-      person: "Ana",
+      person: userName,
     },
   ]);
 
@@ -958,10 +972,15 @@ async function updateProductDetails(
 
         <div className="sidebar-bottom">
           <div className="profile">
-            <div className="profile-avatar">A</div>
-            <div><strong>Ana</strong><span>Član porodice</span></div>
-            <Settings size={17}/>
-          </div>
+  <div className="profile-avatar">
+    {userName.charAt(0).toUpperCase()}
+  </div>
+  <div>
+    <strong>{userName}</strong>
+    <span>Član porodice</span>
+  </div>
+  <Settings size={17}/>
+</div>
           <span className="version">PORODIČNI PLANER · 1.0</span>
         </div>
       </aside>
@@ -980,9 +999,11 @@ async function updateProductDetails(
               <Bell size={19}/><i/>
             </button>
             <div className="top-user">
-              <div className="profile-avatar">A</div>
-              <span>Ana</span>
-            </div>
+  <div className="profile-avatar">
+    {userName.charAt(0).toUpperCase()}
+  </div>
+  <span>{userName}</span>
+</div>
           </div>
         </header>
 
