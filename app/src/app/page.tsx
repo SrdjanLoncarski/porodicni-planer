@@ -7,7 +7,7 @@ import {
   House, Wallet, ShoppingBasket, ListTodo, Bell,
   Users, Settings, Plus, Check, ArrowUpRight,
   ArrowDownRight, CalendarDays, Search, Menu,
-  CircleUserRound, Clock, Trash2, X, Copy
+  CircleUserRound, Clock, Trash2, X, Copy, LogOut
 } from "lucide-react";
 import {
   PieChart,
@@ -447,7 +447,17 @@ useEffect(() => {
   loadFinances();
 }, [familyId]);
 
+async function handleLogout() {
+  const { error } = await supabase.auth.signOut();
 
+  if (error) {
+    console.error("Greška pri odjavljivanju:", error);
+    return;
+  }
+
+  router.replace("/login");
+  router.refresh();
+}
 async function handleJoinFamily() {
   if (!inviteCode.trim()) {
     setJoinMessage("Unesite pristupni kod.");
@@ -990,6 +1000,10 @@ if (!isAuthenticated) {
   </div>
   <Settings size={17}/>
 </div>
+<button className="logout-button" onClick={handleLogout}>
+  <LogOut size={18} />
+  <span>Odjavi se</span>
+</button>
           <span className="version">PORODIČNI PLANER · 1.0</span>
         </div>
       </aside>
