@@ -236,6 +236,12 @@ if (profile?.full_name) {
         router.replace("/family");
         return;
       }
+      console.log("TEST ČLANSTVO:", {
+  userId: user.id,
+  membership,
+  memberError,
+});
+
 stage = "Učitavanje porodice";
       const { data: family, error: familyError } =
         await supabase
