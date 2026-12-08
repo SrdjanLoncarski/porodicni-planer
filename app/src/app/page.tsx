@@ -53,7 +53,6 @@ const navigation = [
   { id: "To-do lista", icon: ListTodo },
   { id: "Podsetnici", icon: Bell },
   { id: "Porodica", icon: Users },
-  { id: "Podešavanja", icon: Settings },
 ];
 
 const money = (n: number) =>
@@ -76,6 +75,12 @@ const [familyError, setFamilyError] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
   const [incomes, setIncomes] = useState<any[]>([]);
 const [expenses, setExpenses] = useState<any[]>([]);
+const [budgets, setBudgets] = useState<any[]>([]);
+const [budgetCategory, setBudgetCategory] = useState("Računi");
+const [budgetAmount, setBudgetAmount] = useState("");
+const [budgetNote, setBudgetNote] = useState("");
+const [budgetMonth, setBudgetMonth] = useState("");
+const [financeTab, setFinanceTab] = useState("Pregled");
 const [incomeTitle, setIncomeTitle] = useState("");
 const [incomeAmount, setIncomeAmount] = useState("");
 
@@ -84,6 +89,9 @@ const [expenseAmount, setExpenseAmount] = useState("");
 
 const [selectedMonth, setSelectedMonth] = useState("");
 const [monthOptions, setMonthOptions] = useState<
+  { value: string; label: string }[]
+>([]);
+const [budgetMonthOptions, setBudgetMonthOptions] = useState<
   { value: string; label: string }[]
 >([]);
 
@@ -114,6 +122,30 @@ useEffect(() => {
 
   setMonthOptions(options);
   setSelectedMonth(options[0].value);
+  setBudgetMonth(options[0].value);
+  const budgetOptions = Array.from({ length: 26 }, (_, index) => {
+  const date = new Date(
+    now.getFullYear(),
+    now.getMonth() + 1 - index,
+    1
+  );
+
+  const value = `${date.getFullYear()}-${String(
+    date.getMonth() + 1
+  ).padStart(2, "0")}`;
+
+  const label = date.toLocaleDateString("sr-RS", {
+    month: "long",
+    year: "numeric",
+  });
+
+  return {
+    value,
+    label: label.charAt(0).toUpperCase() + label.slice(1).replace(/\.$/, ""),
+  };
+});
+
+setBudgetMonthOptions(budgetOptions);
 }, []);
 
 const [incomeCategory, setIncomeCategory] = useState("Plata");
@@ -162,7 +194,22 @@ const monthlyExpenseTotal = monthlyExpenses.reduce(
   0
 );
 
-const monthlyBalance = monthlyIncomeTotal - monthlyExpenseTotal;
+const nextMonthStart = selectedMonth
+  ? (() => {
+      const [year, month] = selectedMonth.split("-").map(Number);
+      return `${month === 12 ? year + 1 : year}-${String(
+        month === 12 ? 1 : month + 1
+      ).padStart(2, "0")}-01`;
+    })()
+  : "9999-12-31";
+
+const monthlyBalance = incomes
+  .filter(item => item.received_at < nextMonthStart)
+  .reduce((sum, item) => sum + Number(item.amount), 0)
+  -
+  expenses
+    .filter(item => item.spent_at < nextMonthStart)
+    .reduce((sum, item) => sum + Number(item.amount), 0);
 
 const expensesByCategory = monthlyExpenses.reduce(
   (groups: Record<string, number>, expense) => {
@@ -411,8 +458,9 @@ useEffect(() => {
 useEffect(() => {
   if (!familyId) return;
 
-  async function loadFinances() {
-    const [incomeResult, expenseResult] = await Promise.all([
+async function loadFinances() {
+  const [incomeResult, expenseResult, budgetResult] =
+    await Promise.all([
       supabase
         .from("incomes")
         .select("id, title, category, amount, received_at")
@@ -422,27 +470,41 @@ useEffect(() => {
         .from("expenses")
         .select("id, title, category, amount, spent_at")
         .eq("family_id", familyId),
+
+      supabase
+        .from("budgets")
+        .select("id, month, category, amount, note")
+        .eq("family_id", familyId),
     ]);
 
-    if (incomeResult.error) {
-  console.error(
-    "Greška pri učitavanju prihoda:",
-    JSON.stringify(incomeResult.error, null, 2)
-  );
-  return;
-}
-
-    if (expenseResult.error) {
-  console.error(
-    "Greška pri učitavanju troškova:",
-    JSON.stringify(expenseResult.error, null, 2)
-  );
-  return;
-}
-
-    setIncomes(incomeResult.data ?? []);
-    setExpenses(expenseResult.data ?? []);
+  if (incomeResult.error) {
+    console.error(
+      "Greška pri učitavanju prihoda:",
+      JSON.stringify(incomeResult.error, null, 2)
+    );
+    return;
   }
+
+  if (expenseResult.error) {
+    console.error(
+      "Greška pri učitavanju troškova:",
+      JSON.stringify(expenseResult.error, null, 2)
+    );
+    return;
+  }
+
+  if (budgetResult.error) {
+    console.error(
+      "Greška pri učitavanju budžeta:",
+      JSON.stringify(budgetResult.error, null, 2)
+    );
+    return;
+  }
+
+  setIncomes(incomeResult.data ?? []);
+  setExpenses(expenseResult.data ?? []);
+  setBudgets(budgetResult.data ?? []);
+}
 
   loadFinances();
 }, [familyId]);
@@ -807,6 +869,65 @@ async function addExpense() {
   setExpenseAmount("");
   setExpenseCategory("Hrana");
 }
+
+
+async function addBudget() {
+  const amount = Number(budgetAmount);
+
+  if (!budgetMonth || !budgetCategory || !budgetAmount || amount <= 0) {
+    return;
+  }
+
+  if (!familyId) {
+    console.error("Nedostaje ID porodice.");
+    return;
+  }
+
+  const { data, error } = await supabase
+    .from("budgets")
+    .upsert(
+      {
+        family_id: familyId,
+        month: `${budgetMonth}-01`,
+        category: budgetCategory,
+        amount,
+        note: budgetNote.trim() || null,
+      },
+      {
+        onConflict: "family_id,month,category",
+      }
+    )
+    .select("id, month, category, amount, note")
+    .single();
+
+  if (error) {
+  alert(
+    "Greška pri čuvanju budžeta:\n" +
+    "Poruka: " + (error.message || "Nema poruke") + "\n" +
+    "Kod: " + (error.code || "Nema koda") + "\n" +
+    "Detalji: " + (error.details || "Nema detalja") + "\n" +
+    "Napomena: " + (error.hint || "Nema napomene")
+  );
+
+  console.error("Supabase greška:", error);
+  return;
+}
+
+  setBudgets(old => [
+    ...old.filter(
+      item =>
+        !(
+          item.month?.startsWith(budgetMonth) &&
+          item.category === budgetCategory
+        )
+    ),
+    data,
+  ]);
+
+  setBudgetAmount("");
+  setBudgetNote("");
+}
+
 
 async function deleteExpense(expenseId: string) {
   const { error } = await supabase
@@ -1312,8 +1433,194 @@ if (!isAuthenticated) {
   <div className="panel full-panel">
     <h3>Porodične finansije</h3>
 
+    <div className="finance-tabs">
+  <button
+    className={financeTab === "Pregled" ? "active" : ""}
+    onClick={() => setFinanceTab("Pregled")}
+  >
+    Pregled finansija
+  </button>
+
+  <button
+    className={financeTab === "Budžet" ? "active" : ""}
+    onClick={() => setFinanceTab("Budžet")}
+  >
+    Budžet
+  </button>
+</div>
+
+{financeTab === "Budžet" && (
+  <div className="budget-section">
+    <h3>Mesečni porodični budžet</h3>
+
     <div className="month-selector">
-  <label htmlFor="finance-month">Izaberi mesec:</label>
+      <label htmlFor="budget-month">Izaberi mesec:</label>
+
+      <select
+        id="budget-month"
+        className="month-select"
+        value={budgetMonth}
+        onChange={e => setBudgetMonth(e.target.value)}
+      >
+        {budgetMonthOptions.map(month => (
+          <option key={month.value} value={month.value}>
+            {month.label}
+          </option>
+        ))}
+      </select>
+    </div>
+
+
+    <div className="budget-summary">
+      <div className="budget-summary-card">
+        <p>Planirani budžet</p>
+        <h3>
+          {money(
+            budgets
+              .filter(item => item.month?.startsWith(budgetMonth))
+              .reduce((sum, item) => sum + Number(item.amount), 0)
+          )}
+        </h3>
+      </div>
+
+      <div className="budget-summary-card">
+        <p>Ukupno potrošeno</p>
+        <h3>
+          {money(
+            expenses
+              .filter(item => item.spent_at?.startsWith(budgetMonth))
+              .reduce((sum, item) => sum + Number(item.amount), 0)
+          )}
+        </h3>
+      </div>
+
+      <div className="budget-summary-card">
+        <p>Preostalo</p>
+        <h3 className={
+          budgets
+            .filter(item => item.month?.startsWith(budgetMonth))
+            .reduce((sum, item) => sum + Number(item.amount), 0)
+          -
+          expenses
+            .filter(item => item.spent_at?.startsWith(budgetMonth))
+            .reduce((sum, item) => sum + Number(item.amount), 0) < 0
+            ? "budget-negative"
+            : "budget-positive"
+        }>
+          {money(
+            budgets
+              .filter(item => item.month?.startsWith(budgetMonth))
+              .reduce((sum, item) => sum + Number(item.amount), 0)
+            -
+            expenses
+              .filter(item => item.spent_at?.startsWith(budgetMonth))
+              .reduce((sum, item) => sum + Number(item.amount), 0)
+          )}
+        </h3>
+      </div>
+    </div>
+
+
+    <form
+  className="budget-form"
+  onSubmit={e => {
+    e.preventDefault();
+    addBudget();
+  }}
+>
+  <h3>Dodaj kategoriju budžeta</h3>
+
+  <select
+    value={budgetCategory}
+    onChange={e => setBudgetCategory(e.target.value)}
+  >
+    <option value="Računi">Računi</option>
+    <option value="Hrana">Hrana</option>
+    <option value="Gorivo">Gorivo</option>
+    <option value="Zabava">Zabava</option>
+    <option value="Ostalo">Ostalo</option>
+  </select>
+
+  <input
+    type="number"
+    min="0.01"
+    step="0.01"
+    placeholder="Planirani iznos (RSD)"
+    value={budgetAmount}
+    onChange={e => setBudgetAmount(e.target.value)}
+    required
+  />
+
+  <textarea
+    placeholder="Napomena (npr. struja 5.000, grejanje 8.000...)"
+    value={budgetNote}
+    onChange={e => setBudgetNote(e.target.value)}
+  />
+
+  <button type="submit">Sačuvaj budžet</button>
+</form>
+<div className="budget-category-list">
+  <h3>Pregled kategorija</h3>
+
+  {budgets.filter(item =>
+    item.month?.startsWith(budgetMonth)
+  ).length === 0 ? (
+    <p className="muted">
+      Još nema unetih kategorija za ovaj mesec.
+    </p>
+  ) : (
+    budgets
+      .filter(item => item.month?.startsWith(budgetMonth))
+      .map(budget => {
+        const spent = expenses
+          .filter(expense =>
+            expense.category === budget.category &&
+            expense.spent_at?.startsWith(budgetMonth)
+          )
+          .reduce(
+            (sum, expense) => sum + Number(expense.amount),
+            0
+          );
+
+        const remaining = Number(budget.amount) - spent;
+        const progress = Math.min(
+          (spent / Number(budget.amount)) * 100,
+          100
+        );
+
+        return (
+          <div className="budget-category-card" key={budget.id}>
+            <div className="budget-category-header">
+              <strong>{budget.category}</strong>
+              <strong>{money(Number(budget.amount))}</strong>
+            </div>
+
+            <div className="budget-progress">
+              <div
+                className="budget-progress-fill"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+
+            <div className="budget-category-details">
+              <span>Potrošeno: {money(spent)}</span>
+              <strong>
+                Preostalo: {money(remaining)}
+              </strong>
+            </div>
+
+            {budget.note && <p>{budget.note}</p>}
+          </div>
+        );
+      })
+  )}
+</div>
+  </div>
+)}
+
+{financeTab === "Pregled" && (
+  <>
+    <div className="month-selector">
 
   <select
   id="finance-month"
@@ -1328,6 +1635,8 @@ if (!isAuthenticated) {
   ))}
 </select>
 </div>
+
+
 
     
 <div className="finance-summary">
@@ -1605,11 +1914,11 @@ if (!isAuthenticated) {
   </div>
 
 </div>
-
+</>
+)}
 </div>
 )}
-
-          
+        
 {active === "Podsetnici" && (
   <div className="panel full-panel">
     <div className="panel-heading">
@@ -1682,18 +1991,22 @@ if (!isAuthenticated) {
       </p>
     </div>
 
-    <div className="reminder-actions">
+<div className="reminder-actions">
   <button
     type="button"
+    className="reminder-complete"
     onClick={() => toggleReminder(reminder)}
   >
+    {!reminder.is_done && <Check size={15} />}
     {reminder.is_done ? "Vrati" : "Završi"}
   </button>
 
   <button
     type="button"
+    className="reminder-delete"
     onClick={() => deleteReminder(reminder.id)}
   >
+    <Trash2 size={15} />
     Obriši
   </button>
 </div>
@@ -1701,15 +2014,12 @@ if (!isAuthenticated) {
 ))
     )}
 
-    <p className="muted">
-      Push obaveštenja ćemo uključiti u sledećoj fazi.
-    </p>
   </div>
 )}
 
 
-          {(active === "Porodica" || active === "Podešavanja") && (
-            <div className="panel full-panel"><h3>{active}</h3><p>
+          {active === "Porodica" && (
+            <div className="panel full-panel"><h3>Porodica</h3><p>
   Pregled članova vaše porodice i njihovih naloga.
 </p>
 

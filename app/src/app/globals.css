@@ -841,3 +841,429 @@ footer span { padding: 0 6px; }
     flex-direction: column;
   }
 }
+/* Dugme za odjavljivanje */
+.logout-button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 16px;
+  margin-top: 16px;
+  border: 1px solid #f1dada;
+  border-radius: 12px;
+  background: #fff8f8;
+  color: #b94a48;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.logout-button:hover {
+  background: #fdecec;
+  border-color: #e8bcbc;
+  color: #a83232;
+}
+
+.logout-button svg {
+  flex-shrink: 0;
+}
+
+.logout-button:active {
+  transform: scale(0.98);
+}
+
+.sidebar-bottom button.logout-button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  width: 100%;
+  padding: 11px 14px;
+  margin-top: 18px;
+  background: #fff7f5 !important;
+  color: #a84b42 !important;
+  border: 1px solid #f0ded9 !important;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.sidebar-bottom button.logout-button span,
+.sidebar-bottom button.logout-button svg {
+  color: #a84b42 !important;
+}
+
+.sidebar-bottom button.logout-button:hover {
+  background: #fbe9e5 !important;
+  border-color: #e8c5bd !important;
+  transform: translateY(-1px);
+}
+
+.sidebar-bottom button.logout-button:active {
+  transform: scale(0.98);
+}
+/* Dugmad u podsetnicima */
+.reminder-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reminder-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 13px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.reminder-complete {
+  background: #eaf3ec;
+  color: #28613e;
+  border: 1px solid #d3e5d7;
+}
+
+.reminder-complete:hover {
+  background: #dcecdf;
+  border-color: #b9d5bf;
+}
+
+.reminder-delete {
+  background: #fff3f1;
+  color: #b34d45;
+  border: 1px solid #f0d9d5;
+}
+
+.reminder-delete:hover {
+  background: #fbe5e1;
+  border-color: #e8c1ba;
+}
+
+.reminder-actions button:active {
+  transform: scale(0.97);
+}
+
+@media (max-width: 600px) {
+  .reminder-actions {
+    flex-wrap: wrap;
+  }
+}
+
+
+/* Budžet */
+
+.budget-section {
+  margin-top: 24px;
+}
+
+.budget-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  margin: 22px 0;
+  background: #f8fbf8;
+  border: 1px solid #e1ebe2;
+  border-radius: 16px;
+}
+
+.budget-form h3 {
+  margin: 0 0 4px;
+}
+
+.budget-form input,
+.budget-form select,
+.budget-form textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #dce6dd;
+  border-radius: 10px;
+  background: white;
+  font: inherit;
+}
+
+.budget-form textarea {
+  min-height: 85px;
+  resize: vertical;
+}
+
+.budget-form button {
+  padding: 12px 18px;
+  border: none;
+  border-radius: 10px;
+  background: #477d59;
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.budget-form button:hover {
+  background: #386748;
+}
+
+.budget-category-list {
+  display: grid;
+  gap: 14px;
+  margin-top: 28px;
+}
+
+.budget-category-list > h3 {
+  margin-bottom: 4px;
+}
+
+.budget-category-card {
+  padding: 20px;
+  background: white;
+  border: 1px solid #e5ebe5;
+  border-radius: 14px;
+}
+
+.budget-category-header,
+.budget-category-details {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.budget-category-header {
+  margin-bottom: 14px;
+  font-size: 15px;
+}
+
+.budget-category-details {
+  margin-top: 12px;
+  font-size: 13px;
+  color: #68756b;
+}
+
+.budget-category-details strong {
+  color: #386748;
+}
+
+.budget-progress {
+  height: 10px;
+  overflow: hidden;
+  background: #edf2ed;
+  border-radius: 20px;
+}
+
+.budget-progress-fill {
+  height: 100%;
+  background: #72a982;
+  border-radius: 20px;
+  transition: width 0.3s ease;
+}
+
+.budget-category-card p {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+  .budget-category-details {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+
+/* Kartice za navigaciju finansija */
+
+.finance-tabs {
+  display: flex;
+  gap: 10px;
+  padding: 6px;
+  margin: 20px 0 26px;
+  background: #f0f5f0;
+  border: 1px solid #e1eae2;
+  border-radius: 14px;
+}
+
+.finance-tabs button {
+  flex: 1;
+  padding: 13px 20px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #58715e;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.finance-tabs button:hover:not(.active) {
+  background: #e4eee5;
+  color: #315d3e;
+}
+
+.finance-tabs button.active {
+  background: #477d59;
+  color: #ffffff;
+  border-color: #477d59;
+  box-shadow: 0 3px 8px rgba(55, 100, 67, 0.18);
+}
+
+.finance-tabs button:active {
+  transform: scale(0.98);
+}
+
+@media (max-width: 600px) {
+  .finance-tabs button {
+    padding: 12px 8px;
+    font-size: 13px;
+  }
+}
+
+
+/* Završni stilovi za kartice Finansije */
+
+.panel.full-panel .finance-tabs {
+  display: flex !important;
+  gap: 10px !important;
+  padding: 6px !important;
+  margin: 20px 0 26px !important;
+  background: #f0f5f0 !important;
+  border: 1px solid #e1eae2 !important;
+  border-radius: 14px !important;
+}
+
+.panel.full-panel .finance-tabs button {
+  flex: 1 !important;
+  padding: 14px 20px !important;
+  background: transparent !important;
+  color: #58715e !important;
+  border: 1px solid transparent !important;
+  border-radius: 10px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.panel.full-panel .finance-tabs button:hover:not(.active) {
+  background: #e4eee5 !important;
+  color: #315d3e !important;
+}
+
+.panel.full-panel .finance-tabs button.active {
+  background: #477d59 !important;
+  color: #ffffff !important;
+  border-color: #477d59 !important;
+  box-shadow: 0 3px 8px rgba(55, 100, 67, 0.18) !important;
+}
+
+@media (max-width: 600px) {
+  .panel.full-panel .finance-tabs button {
+    padding: 12px 8px !important;
+    font-size: 13px !important;
+  }
+}
+
+
+/* Pregled ukupnog budžeta */
+
+.budget-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 22px 0;
+}
+
+.budget-summary-card {
+  padding: 22px;
+  background: #f2f7f2;
+  border: 1px solid #dfeae0;
+  border-radius: 15px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.budget-summary-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 14px rgba(45, 85, 55, 0.08);
+}
+
+.budget-summary-card p {
+  margin: 0 0 12px;
+  color: #68796b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.budget-summary-card h3 {
+  margin: 0;
+  color: #386748;
+  font-size: 23px;
+  font-weight: 700;
+}
+
+.budget-summary-card h3.budget-negative {
+  color: #c34f48;
+}
+
+.budget-summary-card h3.budget-positive {
+  color: #386748;
+}
+
+@media (max-width: 700px) {
+  .budget-summary {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* Završni stilovi – pregled budžeta */
+
+.panel.full-panel .budget-section .budget-summary {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  margin: 24px 0 !important;
+}
+
+.panel.full-panel .budget-section .budget-summary-card {
+  display: block !important;
+  padding: 22px !important;
+  background: #f0f7f1 !important;
+  border: 1px solid #d8e9dc !important;
+  border-radius: 15px !important;
+  box-shadow: 0 3px 10px rgba(45, 85, 55, 0.06) !important;
+}
+
+.panel.full-panel .budget-section .budget-summary-card p {
+  margin: 0 0 12px !important;
+  color: #68796b !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+
+.panel.full-panel .budget-section .budget-summary-card h3 {
+  margin: 0 !important;
+  color: #386748 !important;
+  font-size: 23px !important;
+  font-weight: 700 !important;
+}
+
+.panel.full-panel .budget-section .budget-summary-card h3.budget-negative {
+  color: #c34f48 !important;
+}
+
+.panel.full-panel .budget-section .budget-summary-card h3.budget-positive {
+  color: #386748 !important;
+}
+
+@media (max-width: 700px) {
+  .panel.full-panel .budget-section .budget-summary {
+    grid-template-columns: 1fr !important;
+  }
+}
