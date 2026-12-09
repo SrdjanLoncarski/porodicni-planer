@@ -46,12 +46,37 @@ const initialProducts: Product[] = [
   { id: "4", title: "Voće", done: false, quantity: 1, price: 0 },
 ];
 
+function getLocalDateString(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function getWeekDates(selectedDate: string) {
+  if (!selectedDate) return [];
+
+  const date = new Date(`${selectedDate}T12:00:00`);
+  const day = date.getDay();
+  const mondayOffset = day === 0 ? -6 : 1 - day;
+
+  const monday = new Date(date);
+  monday.setDate(date.getDate() + mondayOffset);
+
+  return Array.from({ length: 7 }, (_, index) => {
+    const current = new Date(monday);
+    current.setDate(monday.getDate() + index);
+
+    return getLocalDateString(current);
+  });
+}
+
 const navigation = [
   { id: "Pregled", icon: House },
+  { id: "Planer", icon: CalendarDays },
   { id: "Finansije", icon: Wallet },
   { id: "Kupovina", icon: ShoppingBasket },
-  { id: "To-do lista", icon: ListTodo },
-  { id: "Podsetnici", icon: Bell },
   { id: "Porodica", icon: Users },
 ];
 
@@ -72,6 +97,36 @@ const [familyError, setFamilyError] = useState("");
 
   const [active, setActive] = useState("Pregled");
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [plannerItems, setPlannerItems] = useState<any[]>([]);
+const [plannerOccurrences, setPlannerOccurrences] = useState<any[]>([]);
+const [plannerAssignees, setPlannerAssignees] = useState<any[]>([]);
+const [plannerLoading, setPlannerLoading] = useState(false);
+
+const [plannerView, setPlannerView] = useState("Nedelja");
+const [plannerSelectedDate, setPlannerSelectedDate] = useState("");
+
+
+
+const [showPlannerForm, setShowPlannerForm] = useState(false);
+const [showConflictModal, setShowConflictModal] = useState(false);
+const [plannerConflicts, setPlannerConflicts] = useState<string[]>([]);
+const [completedHistorySearch, setCompletedHistorySearch] = useState("");
+const [completedHistoryUserId, setCompletedHistoryUserId] = useState("all");
+const [plannerAssigneeFilter, setPlannerAssigneeFilter] = useState("all");
+const [plannerTitle, setPlannerTitle] = useState("");
+const [plannerDescription, setPlannerDescription] = useState("");
+const [plannerType, setPlannerType] = useState("task");
+const [plannerStartDate, setPlannerStartDate] = useState("");
+const [plannerIsRecurring, setPlannerIsRecurring] = useState(false);
+const [plannerRecurrenceType, setPlannerRecurrenceType] = useState("daily");
+const [plannerRecurrenceEndDate, setPlannerRecurrenceEndDate] = useState("");
+
+
+const [plannerEndDate, setPlannerEndDate] = useState("");
+const [plannerStartTime, setPlannerStartTime] = useState("");
+const [plannerEndTime, setPlannerEndTime] = useState("");
+const [plannerAllDay, setPlannerAllDay] = useState(false);
+const [plannerAssignedUsers, setPlannerAssignedUsers] = useState<string[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [incomes, setIncomes] = useState<any[]>([]);
 const [expenses, setExpenses] = useState<any[]>([]);
@@ -375,6 +430,17 @@ useEffect(() => {
   loadTasks();
 }, [familyId, userId]);
 
+useEffect(() => {
+  const today = new Date();
+  const localDate = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, "0"),
+    String(today.getDate()).padStart(2, "0"),
+  ].join("-");
+
+  setPlannerSelectedDate(localDate);
+  setPlannerStartDate(localDate);
+}, []);
 
 useEffect(() => {
   if (!familyId) return;
@@ -453,6 +519,60 @@ useEffect(() => {
   }
 
   loadFamilyMembers();
+}, [familyId]);
+
+useEffect(() => {
+  if (!familyId) return;
+
+  async function loadPlanner() {
+    setPlannerLoading(true);
+
+    const [itemsResult, occurrencesResult, assigneesResult] =
+      await Promise.all([
+        supabase
+          .from("planner_items")
+          .select("*")
+          .eq("family_id", familyId)
+          .eq("is_active", true)
+          .order("start_date", { ascending: true }),
+
+        supabase
+          .from("planner_occurrences")
+          .select("*")
+          .eq("family_id", familyId)
+          .order("start_date", { ascending: true }),
+
+        supabase
+          .from("planner_assignees")
+          .select("*")
+          .eq("family_id", familyId),
+      ]);
+
+    if (itemsResult.error) {
+      console.error("Greška pri učitavanju obaveza:", itemsResult.error);
+      setPlannerLoading(false);
+      return;
+    }
+
+    if (occurrencesResult.error) {
+      console.error("Greška pri učitavanju termina:", occurrencesResult.error);
+      setPlannerLoading(false);
+      return;
+    }
+
+    if (assigneesResult.error) {
+      console.error("Greška pri učitavanju zaduženja:", assigneesResult.error);
+      setPlannerLoading(false);
+      return;
+    }
+
+    setPlannerItems(itemsResult.data ?? []);
+    setPlannerOccurrences(occurrencesResult.data ?? []);
+    setPlannerAssignees(assigneesResult.data ?? []);
+    setPlannerLoading(false);
+  }
+
+  loadPlanner();
 }, [familyId]);
 
 useEffect(() => {
@@ -576,6 +696,329 @@ async function handleJoinFamily() {
 
   const pendingTasks = tasks.filter(t => !t.done).length;
   const pendingProducts = products.filter(p => !p.done).length;
+async function completePlannerOccurrence(
+  occurrenceId: string,
+  newStatus: "completed" | "scheduled"
+) {
+  const completedAt =
+    newStatus === "completed" ? new Date().toISOString() : null;
+
+  const { error } = await supabase
+    .from("planner_occurrences")
+    .update({
+      status: newStatus,
+      completed_at: completedAt,
+    })
+    .eq("id", occurrenceId);
+
+  if (error) {
+    console.error("Greška pri promeni statusa obaveze:", error);
+    alert("Nije moguće promeniti status obaveze: " + error.message);
+    return;
+  }
+
+  setPlannerOccurrences(current =>
+    current.map(occurrence =>
+      occurrence.id === occurrenceId
+        ? {
+            ...occurrence,
+            status: newStatus,
+            completed_at: completedAt,
+          }
+        : occurrence
+    )
+  );
+}
+async function savePlannerItem(skipConflictCheck = false) {
+  if (!familyId || !userId || !plannerTitle.trim()) {
+    alert("Unesi naziv obaveze.");
+    return;
+  }
+    if (
+    plannerIsRecurring &&
+    (!plannerRecurrenceEndDate ||
+      plannerRecurrenceEndDate < plannerStartDate)
+  ) {
+    alert("Za ponavljajuću obavezu izaberi završni datum koji nije pre početnog datuma.");
+    return;
+  }
+// Provera preklapanja sa postojećim obavezama
+const conflicts: string[] = [];
+
+const newHasTime =
+  !plannerAllDay && plannerStartTime && plannerEndTime;
+
+const newStartMinutes = newHasTime
+  ? Number(plannerStartTime.slice(0, 2)) * 60 +
+    Number(plannerStartTime.slice(3, 5))
+  : 0;
+
+const newEndMinutes = newHasTime
+  ? Number(plannerEndTime.slice(0, 2)) * 60 +
+    Number(plannerEndTime.slice(3, 5))
+  : 1440;
+
+for (const existing of plannerItems) {
+  if (existing.id === undefined) continue;
+
+  const existingAssignees = plannerAssignees.filter(
+    a => a.planner_item_id === existing.id
+  );
+
+  for (const assignedUserId of plannerAssignedUsers) {
+    const isAssigned = existingAssignees.some(
+      a => a.user_id === assignedUserId
+    );
+
+    if (!isAssigned) continue;
+
+    const existingStartDate = existing.start_date;
+    const existingEndDate = existing.end_date || existing.start_date;
+
+    const datesOverlap =
+      plannerStartDate >= existingStartDate &&
+      plannerStartDate <= existingEndDate;
+
+    if (!datesOverlap) continue;
+
+// Obaveze bez vremena nisu automatski celodnevne
+const existingIsAllDay = Boolean(existing.all_day);
+
+const existingHasTime =
+  !existingIsAllDay &&
+  Boolean(existing.start_time && existing.end_time);
+
+if (!plannerAllDay && !newHasTime) continue;
+if (!existingIsAllDay && !existingHasTime) continue;
+
+const memberName =
+      familyMembers.find(m => m.user_id === assignedUserId)?.full_name ??
+      "Nepoznato ime";
+
+
+    const existingStartMinutes = existingHasTime
+      ? Number(existing.start_time.slice(0, 2)) * 60 +
+        Number(existing.start_time.slice(3, 5))
+      : 0;
+
+    const existingEndMinutes = existingHasTime
+      ? Number(existing.end_time.slice(0, 2)) * 60 +
+        Number(existing.end_time.slice(3, 5))
+      : 1440;
+
+    const overlapStart = Math.max(
+      newStartMinutes,
+      existingStartMinutes
+    );
+
+    const overlapEnd = Math.min(
+      newEndMinutes,
+      existingEndMinutes
+    );
+
+    if (overlapStart >= overlapEnd) continue;
+
+    const overlapMinutes = overlapEnd - overlapStart;
+
+    const durationText =
+      overlapMinutes >= 60
+        ? `${Math.floor(overlapMinutes / 60)} h ${
+            overlapMinutes % 60
+          } min`
+        : `${overlapMinutes} min`;
+
+    const existingTime = existingHasTime
+      ? `${existing.start_time.slice(0, 5)}–${existing.end_time.slice(0, 5)}`
+      : "Ceo dan";
+
+    const newTime = newHasTime
+      ? `${plannerStartTime}–${plannerEndTime}`
+      : "Ceo dan";
+
+    conflicts.push(
+      `Član: ${memberName}\n` +
+      `Postojeća obaveza: ${existing.title}\n` +
+      `Datum: ${existing.start_date}\n` +
+      `Vreme: ${existingTime}\n` +
+      `Nova obaveza: ${plannerTitle}\n` +
+      `Datum: ${plannerStartDate}\n` +
+      `Vreme: ${newTime}\n` +
+      `Preklapanje: ${durationText}`
+    );
+  }
+}
+
+if (!skipConflictCheck && conflicts.length > 0) {
+  setPlannerConflicts(conflicts);
+  setShowConflictModal(true);
+  return;
+}
+  const { data: newItem, error: itemError } = await supabase
+    .from("planner_items")
+    .insert({
+      family_id: familyId,
+      title: plannerTitle.trim(),
+      description: plannerDescription.trim() || null,
+      item_type: plannerType,
+      start_date: plannerStartDate,
+      end_date: null,
+      start_time: plannerAllDay ? null : plannerStartTime || null,
+      end_time: plannerAllDay ? null : plannerEndTime || null,
+      all_day: plannerAllDay,
+            is_recurring: plannerIsRecurring,
+      recurrence_rule: plannerIsRecurring
+        ? { frequency: plannerRecurrenceType }
+        : null,
+      recurrence_end_date: plannerIsRecurring
+        ? plannerRecurrenceEndDate
+        : null,
+      is_active: true,
+      created_by: userId,
+    })
+    .select()
+    .single();
+
+  if (itemError) {
+    console.error("Greška pri čuvanju obaveze:", itemError);
+    alert("Greška pri čuvanju obaveze: " + itemError.message);
+    return;
+  }
+
+  if (plannerAssignedUsers.length > 0) {
+    const { error: assigneesError } = await supabase
+      .from("planner_assignees")
+      .insert(
+        plannerAssignedUsers.map(assignedUserId => ({
+          planner_item_id: newItem.id,
+          family_id: familyId,
+          user_id: assignedUserId,
+          assigned_by: userId,
+        }))
+      );
+
+    if (assigneesError) {
+      console.error("Greška pri dodeli članova:", assigneesError);
+      alert(
+        "Obaveza je sačuvana, ali dodela članova nije uspela: " +
+        assigneesError.message
+      );
+      setPlannerItems(current => [...current, newItem]);
+      return;
+    }
+  }
+
+const occurrenceDates: string[] = [];
+
+const currentDate = new Date(`${plannerStartDate}T00:00:00.000Z`);
+const lastDate = new Date(
+  `${plannerIsRecurring ? plannerRecurrenceEndDate : plannerStartDate}T00:00:00.000Z`
+);
+
+while (currentDate <= lastDate) {
+  occurrenceDates.push(currentDate.toISOString().slice(0, 10));
+
+  if (occurrenceDates.length > 1000) {
+    alert("Izabrani period je predugačak. Skrati period ponavljanja.");
+    return;
+  }
+
+  if (!plannerIsRecurring || plannerRecurrenceType === "daily") {
+    currentDate.setUTCDate(currentDate.getUTCDate() + 1);
+  } else if (plannerRecurrenceType === "weekly") {
+    currentDate.setUTCDate(currentDate.getUTCDate() + 7);
+  } else if (plannerRecurrenceType === "monthly") {
+    const day = currentDate.getUTCDate();
+    currentDate.setUTCDate(1);
+    currentDate.setUTCMonth(currentDate.getUTCMonth() + 1);
+
+    const lastDay = new Date(
+      Date.UTC(
+        currentDate.getUTCFullYear(),
+        currentDate.getUTCMonth() + 1,
+        0
+      )
+    ).getUTCDate();
+
+    currentDate.setUTCDate(Math.min(day, lastDay));
+  } else if (plannerRecurrenceType === "yearly") {
+    const month = currentDate.getUTCMonth();
+    const day = currentDate.getUTCDate();
+    currentDate.setUTCDate(1);
+    currentDate.setUTCFullYear(currentDate.getUTCFullYear() + 1);
+    currentDate.setUTCMonth(month);
+
+    const lastDay = new Date(
+      Date.UTC(
+        currentDate.getUTCFullYear(),
+        month + 1,
+        0
+      )
+    ).getUTCDate();
+
+    currentDate.setUTCDate(Math.min(day, lastDay));
+  }
+}
+
+const occurrenceRows = occurrenceDates.map(date => ({
+  planner_item_id: newItem.id,
+  family_id: familyId,
+  original_start_date: date,
+  start_date: date,
+  end_date: null,
+  start_time: plannerAllDay ? null : plannerStartTime || null,
+  end_time: plannerAllDay ? null : plannerEndTime || null,
+  all_day: plannerAllDay,
+  status: "scheduled",
+}));
+
+const { data: newOccurrences, error: occurrenceError } = await supabase
+  .from("planner_occurrences")
+  .insert(occurrenceRows)
+  .select();
+
+if (occurrenceError) {
+  console.error("Greška pri kreiranju termina:", occurrenceError);
+  alert(
+    "Obaveza je sačuvana, ali termini nisu kreirani: " +
+    occurrenceError.message
+  );
+  return;
+}
+
+setPlannerOccurrences(current => [
+  ...current,
+  ...(newOccurrences || []),
+]);
+
+setPlannerOccurrences(current => [
+  ...current,
+  ...(newOccurrences || []),
+]);
+
+  setPlannerItems(current => [...current, newItem]);
+  setPlannerAssignees(current => [
+    ...current,
+    ...plannerAssignedUsers.map(assignedUserId => ({
+      planner_item_id: newItem.id,
+      family_id: familyId,
+      user_id: assignedUserId,
+      assigned_by: userId,
+    })),
+  ]);
+
+  setPlannerTitle("");
+  setPlannerDescription("");
+  setPlannerType("task");
+  setPlannerStartTime("");
+  setPlannerEndTime("");
+  setPlannerAllDay(false);
+  setPlannerAssignedUsers([]);
+setShowPlannerForm(false);
+setShowConflictModal(false);
+setPlannerConflicts([]);
+
+alert("Obaveza je uspešno sačuvana!");
+}
 
 async function toggleReminder(reminder: any) {
   const { data, error } = await supabase
@@ -1069,6 +1512,59 @@ async function updateProductDetails(
 if (!isAuthenticated) {
   return null;
 }
+const weekDates = getWeekDates(plannerSelectedDate);
+const selectedDayItems = plannerItems.filter(item => {
+  const matchesDate =
+    plannerSelectedDate >= item.start_date &&
+    plannerSelectedDate <= (item.end_date || item.start_date);
+
+  const assignedUsers = plannerAssignees
+    .filter(a => a.planner_item_id === item.id)
+    .map(a => a.user_id);
+
+  const matchesAssignee =
+    plannerAssigneeFilter === "all" ||
+    (plannerAssigneeFilter === "unassigned"
+      ? assignedUsers.length === 0
+      : assignedUsers.includes(plannerAssigneeFilter));
+
+  return matchesDate && matchesAssignee;
+});
+
+const completedPlannerOccurrences = [...plannerOccurrences]
+  .filter(occurrence => occurrence.status === "completed")
+  .sort((a, b) => b.start_date.localeCompare(a.start_date));
+const filteredCompletedPlannerOccurrences =
+  completedPlannerOccurrences.filter(occurrence => {
+    const item = plannerItems.find(
+      current => current.id === occurrence.planner_item_id
+    );
+
+    const title = occurrence.title_override || item?.title || "";
+
+    const matchesSearch = title
+      .toLowerCase()
+      .includes(completedHistorySearch.toLowerCase().trim());
+
+    const assignedUsers = plannerAssignees
+      .filter(a => a.planner_item_id === occurrence.planner_item_id)
+      .map(a => a.user_id);
+
+    const matchesUser =
+      completedHistoryUserId === "all" ||
+      assignedUsers.includes(completedHistoryUserId);
+
+    return matchesSearch && matchesUser;
+  });
+const weekDayNames = [
+  "Pon",
+  "Uto",
+  "Sre",
+  "Čet",
+  "Pet",
+  "Sub",
+  "Ned",
+];
   return (
     <main className="app-shell">
       <aside className={`sidebar ${mobileMenu ? "sidebar-open" : ""}`}>
@@ -1426,7 +1922,647 @@ if (!isAuthenticated) {
   </div>
 )}
 
+{active === "Planer" && (
+  <section className="content-section">
+    <div className="section-header">
+      <div>
+        <h2>Planer</h2>
+        <p className="muted">
+          Sve porodične obaveze, događaji i zadaci na jednom mestu.
+        </p>
+      </div>
 
+      <button
+        className="primary-button"
+        onClick={() => setShowPlannerForm(true)}
+      >
+        <Plus size={18} />
+        Dodaj novu obavezu
+      </button>
+    </div>
+
+    <div className="stats-grid">
+      <div className="stat-card">
+        <span className="muted">Ukupno obaveza</span>
+        <strong>{plannerItems.length}</strong>
+      </div>
+
+      <div className="stat-card">
+        <span className="muted">Termini u kalendaru</span>
+        <strong>{plannerOccurrences.length}</strong>
+      </div>
+    </div>
+<div className="content-card">
+  <div className="section-header">
+    <div>
+      <h3>Kalendar</h3>
+      <p className="muted">
+  {plannerSelectedDate
+    ? new Date(`${plannerSelectedDate}T12:00:00`).toLocaleDateString(
+        "sr-RS",
+        plannerView === "Mesec"
+          ? { month: "long", year: "numeric" }
+          : { day: "numeric", month: "long", year: "numeric" }
+      )
+    : ""}
+</p>
+      <p className="muted">Izaberi dan za pregled obaveza.</p>
+    </div>
+    <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+  {["Dan", "Nedelja", "Mesec"].map(view => (
+    <button
+      key={view}
+      type="button"
+      onClick={() => setPlannerView(view)}
+      style={{
+        padding: "7px 12px",
+        borderRadius: "8px",
+        border: plannerView === view
+          ? "1px solid #28764b"
+          : "1px solid #e5e7eb",
+        background: plannerView === view ? "#e8f5ec" : "white",
+        color: "#24352b",
+        cursor: "pointer",
+      }}
+    >
+      {view}
+    </button>
+  ))}
+</div>
+<button
+  type="button"
+  onClick={() => {
+    const today = getLocalDateString(new Date());
+    setPlannerSelectedDate(today);
+  }}
+>
+  Danas
+</button>
+    <div style={{ display: "flex", gap: "8px" }}>
+      <button
+        type="button"
+        onClick={() => {
+          const date = new Date(`${plannerSelectedDate}T12:00:00`);
+          if (plannerView === "Mesec") {
+  date.setMonth(date.getMonth() - 1);
+} else if (plannerView === "Dan") {
+  date.setDate(date.getDate() - 1);
+} else {
+  date.setDate(date.getDate() - 7);
+}
+          setPlannerSelectedDate(getLocalDateString(date));
+        }}
+      >
+        ←
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          const date = new Date(`${plannerSelectedDate}T12:00:00`);
+          if (plannerView === "Mesec") {
+  date.setMonth(date.getMonth() + 1);
+} else if (plannerView === "Dan") {
+  date.setDate(date.getDate() + 1);
+} else {
+  date.setDate(date.getDate() + 7);
+}
+          setPlannerSelectedDate(getLocalDateString(date));
+        }}
+      >
+        →
+      </button>
+    </div>
+  </div>
+
+  <div
+    style={{
+      display: "grid",
+      gridTemplateColumns:
+  plannerView === "Dan"
+    ? "minmax(0, 1fr)"
+    : plannerView === "Mesec"
+    ? "repeat(7, minmax(0, 1fr))"
+    : "repeat(7, minmax(0, 1fr))",
+      gap: "8px",
+      marginTop: "20px",
+    }}
+  >
+    {plannerView !== "Dan" && (
+  <div
+    style={{
+      gridColumn: "1 / -1",
+      display: "grid",
+      gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
+      gap: "8px",
+      textAlign: "center",
+      marginBottom: "4px",
+    }}
+  >
+    {["Pon", "Uto", "Sre", "Čet", "Pet", "Sub", "Ned"].map(day => (
+      <strong
+        key={day}
+        style={{ fontSize: "12px", color: "#718078" }}
+      >
+        {day}
+      </strong>
+    ))}
+  </div>
+)}
+    {(plannerView === "Dan"
+  ? [plannerSelectedDate]
+  : plannerView === "Mesec"
+  ? (() => {
+      const year = Number(plannerSelectedDate.slice(0, 4));
+      const month = Number(plannerSelectedDate.slice(5, 7));
+
+      const firstDay = new Date(year, month - 1, 1);
+      const mondayOffset = (firstDay.getDay() + 6) % 7;
+
+      const daysInMonth = new Date(year, month, 0).getDate();
+
+      return Array.from(
+        {
+          length: Math.ceil((mondayOffset + daysInMonth) / 7) * 7,
+        },
+        (_, index) => {
+          const day = index - mondayOffset + 1;
+          const date = new Date(year, month - 1, day);
+
+          return getLocalDateString(date);
+        }
+      );
+        })()
+  : weekDates
+).map((date, index) => {
+      const hasItems = plannerItems.some(item =>
+        date >= item.start_date &&
+        date <= (item.end_date || item.start_date)
+      );
+
+      const isSelected = date === plannerSelectedDate;
+      const isCurrentMonth =
+  date.slice(0, 7) === plannerSelectedDate.slice(0, 7);
+
+      return (
+        <button
+          key={date}
+          type="button"
+          onClick={() => setPlannerSelectedDate(date)}
+          style={{
+            padding: "12px 4px",
+            borderRadius: "12px",
+            border: isSelected
+              ? "2px solid #28764b"
+              : "1px solid #e5e7eb",
+            background: isSelected ? "#e8f5ec" : "white",
+            color: isCurrentMonth ? "#24352b" : "#aeb8b0",
+opacity: isCurrentMonth ? 1 : 0.55,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: "8px",
+            cursor: "pointer",
+          }}
+        >
+          <span style={{ fontSize: "12px" }}>
+            {new Date(`${date}T12:00:00`).toLocaleDateString("sr-RS", {
+  weekday: "short",
+})}
+          </span>
+
+          <strong style={{ fontSize: "18px" }}>
+            {new Date(`${date}T12:00:00`).getDate()}
+          </strong>
+
+          <span
+            style={{
+              width: "6px",
+              height: "6px",
+              borderRadius: "50%",
+              background: hasItems ? "#28764b" : "transparent",
+            }}
+          />
+        </button>
+      );
+    })}
+  </div>
+</div>
+{showPlannerForm && (
+  <div className="content-card">
+    <div className="section-header">
+      <h3>Nova obaveza</h3>
+      <button
+        type="button"
+        onClick={() => setShowPlannerForm(false)}
+      >
+        <X size={18} />
+      </button>
+    </div>
+
+    <div className="form-group">
+      <label>Naziv obaveze</label>
+      <input
+        type="text"
+        value={plannerTitle}
+        onChange={e => setPlannerTitle(e.target.value)}
+        placeholder="Npr. Plaćanje računa"
+      />
+    </div>
+
+    <div className="form-group">
+      <label>Vrsta</label>
+      <select
+        value={plannerType}
+        onChange={e => setPlannerType(e.target.value)}
+      >
+        <option value="task">Zadatak</option>
+        <option value="obligation">Redovna obaveza</option>
+        <option value="event">Događaj</option>
+      </select>
+    </div>
+
+    <div className="form-group">
+      <label>Datum</label>
+      <input
+        type="date"
+        value={plannerStartDate}
+        onChange={e => setPlannerStartDate(e.target.value)}
+      />
+    </div>
+    <div className="form-group">
+      <label>
+        <input
+          type="checkbox"
+          checked={plannerIsRecurring}
+          onChange={e => setPlannerIsRecurring(e.target.checked)}
+        />
+        Ponavljanje obaveze
+      </label>
+    </div>
+
+    {plannerIsRecurring && (
+      <>
+        <div className="form-group">
+          <label>Učestalost ponavljanja</label>
+          <select
+            value={plannerRecurrenceType}
+            onChange={e => setPlannerRecurrenceType(e.target.value)}
+          >
+            <option value="daily">Svaki dan</option>
+            <option value="weekly">Svake nedelje</option>
+            <option value="monthly">Svakog meseca</option>
+            <option value="yearly">Svake godine</option>
+          </select>
+        </div>
+
+        <div className="form-group">
+          <label>Ponavljaj do datuma</label>
+          <input
+            type="date"
+            value={plannerRecurrenceEndDate}
+            min={plannerStartDate}
+            onChange={e => setPlannerRecurrenceEndDate(e.target.value)}
+          />
+        </div>
+      </>
+    )}
+    <div className="form-group">
+      <label>
+        <input
+          type="checkbox"
+          checked={plannerAllDay}
+          onChange={e => setPlannerAllDay(e.target.checked)}
+        />
+        Ceo dan
+      </label>
+    </div>
+
+    {!plannerAllDay && (
+      <div className="form-row">
+        <div className="form-group">
+          <label>Početak</label>
+          <input
+            type="time"
+            value={plannerStartTime}
+            onChange={e => setPlannerStartTime(e.target.value)}
+          />
+        </div>
+
+        <div className="form-group">
+          <label>Završetak</label>
+          <input
+            type="time"
+            value={plannerEndTime}
+            onChange={e => setPlannerEndTime(e.target.value)}
+          />
+        </div>
+      </div>
+    )}
+
+    <div className="form-group">
+      <label>Opis (opciono)</label>
+      <textarea
+        value={plannerDescription}
+        onChange={e => setPlannerDescription(e.target.value)}
+        placeholder="Dodatne informacije..."
+      />
+    </div>
+
+    <div className="form-group">
+      <label>Zaduženi članovi porodice</label>
+
+      {familyMembers.map(member => (
+        <label key={member.user_id}>
+          <input
+            type="checkbox"
+            checked={plannerAssignedUsers.includes(member.user_id)}
+            onChange={e => {
+              setPlannerAssignedUsers(current =>
+                e.target.checked
+                  ? [...current, member.user_id]
+                  : current.filter(id => id !== member.user_id)
+              );
+            }}
+          />
+          {member.full_name}
+        </label>
+      ))}
+    </div>
+
+    <button
+  type="button"
+  className="primary-button"
+  disabled={!plannerTitle.trim()}
+  onClick={() => savePlannerItem()}
+>
+  Sačuvaj obavezu
+</button>
+  </div>
+)}
+
+    <div className="content-card">
+      <h3>
+  Obaveze za {plannerSelectedDate
+    ? new Date(`${plannerSelectedDate}T12:00:00`).toLocaleDateString("sr-RS", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })
+    : "izabrani dan"}
+</h3>
+
+<div className="form-group">
+  <select
+    value={plannerAssigneeFilter}
+    onChange={e => setPlannerAssigneeFilter(e.target.value)}
+  >
+    <option value="all">Svi članovi porodice</option>
+    <option value="unassigned">Nedodeljene obaveze</option>
+    {familyMembers.map(member => (
+      <option key={member.user_id} value={member.user_id}>
+        {member.full_name || "Nepoznato ime"}
+      </option>
+    ))}
+  </select>
+</div>
+
+      {plannerLoading ? (
+        <p className="muted">Učitavanje planera...</p>
+      ) : selectedDayItems.length === 0 ? (
+        <p className="muted">
+          Još nema unetih obaveza. Dodaj prvu obavezu u planer.
+        </p>
+      ) : (
+        <div className="transaction-list">
+          {selectedDayItems.map(item => (
+            <div className="transaction-item" key={item.id}>
+              <div>
+                <strong>{item.title}</strong>
+                <p className="muted">
+                  {item.start_date}
+                  {item.start_time ? ` · ${item.start_time.slice(0, 5)}` : ""}
+                </p>
+                <p className="muted">
+                  Zaduženi: {
+                    plannerAssignees
+                      .filter(a => a.planner_item_id === item.id)
+                      .map(a =>
+                        familyMembers.find(m => m.user_id === a.user_id)?.full_name
+                        ?? "Nepoznato ime"
+                      )
+                      .join(", ") || "Nije dodeljeno"
+                  }
+                </p>
+              </div>
+
+              <span className="muted">
+                {item.item_type === "task"
+                  ? "Zadatak"
+                  : item.item_type === "event"
+                  ? "Događaj"
+                  : "Obaveza"}
+              </span>
+              {(() => {
+  const occurrence = plannerOccurrences.find(
+    o =>
+      o.planner_item_id === item.id &&
+      o.original_start_date === item.start_date
+  );
+
+  if (!occurrence) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        completePlannerOccurrence(
+          occurrence.id,
+          occurrence.status === "completed" ? "scheduled" : "completed"
+        )
+      }
+      className="primary-button"
+    >
+      {occurrence.status === "completed"
+        ? "↩ Vrati u planirane"
+        : "Označi kao završeno"}
+    </button>
+  );
+})()}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+        <div className="content-card">
+      <h3>Istorija završenih obaveza</h3>
+
+      <div className="form-group">
+  <input
+    type="text"
+    placeholder="Pretraži po nazivu obaveze..."
+    value={completedHistorySearch}
+    onChange={e => setCompletedHistorySearch(e.target.value)}
+  />
+
+  <select
+    value={completedHistoryUserId}
+    onChange={e => setCompletedHistoryUserId(e.target.value)}
+  >
+    <option value="all">Svi članovi porodice</option>
+    {familyMembers.map(member => (
+      <option key={member.user_id} value={member.user_id}>
+        {member.full_name || "Nepoznato ime"}
+      </option>
+    ))}
+  </select>
+</div>
+
+      {filteredCompletedPlannerOccurrences.length === 0 ? (
+        <p className="muted">
+          {completedPlannerOccurrences.length === 0
+            ? "Još nema završenih obaveza."
+            : "Nema završenih obaveza koje odgovaraju filterima."}
+        </p>
+      ) : (
+        <div className="transaction-list">
+          {filteredCompletedPlannerOccurrences.map(occurrence => {
+            const item = plannerItems.find(
+              current => current.id === occurrence.planner_item_id
+            );
+
+            if (!item) return null;
+
+            return (
+              <div className="transaction-item" key={occurrence.id}>
+                <div>
+                  <strong>{occurrence.title_override || item.title}</strong>
+                  <p className="muted">
+                    {occurrence.start_date}
+                    {occurrence.start_time
+                      ? ` · ${occurrence.start_time.slice(0, 5)}`
+                      : ""}
+                  </p>
+                                    <p className="muted">
+                    Završeno: {
+                      occurrence.completed_at
+                        ? new Date(occurrence.completed_at).toLocaleString("sr-RS", {
+                            day: "2-digit",
+                            month: "2-digit",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })
+                        : "Vreme nije zabeleženo"
+                    }
+                  </p>
+                  <p className="muted">
+                    Zaduženi: {
+                      plannerAssignees
+                        .filter(a => a.planner_item_id === item.id)
+                        .map(a =>
+                          familyMembers.find(m => m.user_id === a.user_id)?.full_name
+                          ?? "Nepoznato ime"
+                        )
+                        .join(", ") || "Nije dodeljeno"
+                    }
+                  </p>
+                </div>
+
+                <span className="muted">✓ Završeno</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+    {showConflictModal && (
+  <div
+    style={{
+      position: "fixed",
+      inset: 0,
+      background: "rgba(0,0,0,0.45)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 9999,
+      padding: "20px",
+    }}
+  >
+    <div
+      style={{
+        background: "white",
+        borderRadius: "18px",
+        padding: "28px",
+        width: "100%",
+        maxWidth: "550px",
+        maxHeight: "85vh",
+        overflowY: "auto",
+      }}
+    >
+      <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
+        <div style={{ fontSize: "28px" }}>⚠️</div>
+        <div>
+          <h2 style={{ margin: 0 }}>Preklapanje obaveza</h2>
+          <p className="muted">
+            Pronašli smo termine koji se preklapaju.
+          </p>
+        </div>
+      </div>
+
+      <div style={{ marginTop: "20px" }}>
+        {plannerConflicts.map((conflict, index) => (
+          <div
+            key={index}
+            style={{
+              background: "#fff7ed",
+              border: "1px solid #fed7aa",
+              borderRadius: "12px",
+              padding: "16px",
+              marginBottom: "12px",
+            }}
+          >
+            <strong>Preklapanje {index + 1}</strong>
+            <pre
+              style={{
+                whiteSpace: "pre-wrap",
+                fontFamily: "inherit",
+                fontSize: "14px",
+                lineHeight: 1.6,
+                marginBottom: 0,
+              }}
+            >
+              {conflict}
+            </pre>
+          </div>
+        ))}
+      </div>
+
+      <p className="muted">
+        Možeš promeniti termin ili ipak sačuvati novu obavezu.
+      </p>
+
+      <div style={{ display: "flex", gap: "12px", marginTop: "20px" }}>
+        <button
+          type="button"
+          onClick={() => setShowConflictModal(false)}
+        >
+          Vrati se
+        </button>
+
+        <button
+          type="button"
+          className="primary-button"
+          onClick={() => savePlannerItem(true)}
+        >
+          Ipak sačuvaj
+        </button>
+      </div>
+    </div>
+  </div>
+)}
+  </section>
+)}
           
 
 {active === "Finansije" && (
